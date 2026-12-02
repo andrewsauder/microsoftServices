@@ -68,16 +68,25 @@ final class attachmentTest extends TestCase {
 
 
 	#[Test]
-	public function aFileUpToTheInlineLimitIsPostedAndALargerOneUsesAnUploadSession(): void {
+	public function aFileUnderTheUploadSessionMinimumIsPostedAndALargerOneUsesAnUploadSession(): void {
+		$this->assertSame( 3_145_728, attachment::UPLOAD_SESSION_MIN_BYTES );
 		$this->assertFalse( ( new attachment( '/x', 'x', 'application/pdf', 1 ) )->usesUploadSession() );
-		$this->assertFalse( ( new attachment( '/x', 'x', 'application/pdf', attachment::INLINE_MAX_BYTES ) )->usesUploadSession() );
-		$this->assertTrue( ( new attachment( '/x', 'x', 'application/pdf', attachment::INLINE_MAX_BYTES + 1 ) )->usesUploadSession() );
+		$this->assertFalse( ( new attachment( '/x', 'x', 'application/pdf', attachment::UPLOAD_SESSION_MIN_BYTES - 1 ) )->usesUploadSession() );
+		$this->assertTrue( ( new attachment( '/x', 'x', 'application/pdf', attachment::UPLOAD_SESSION_MIN_BYTES ) )->usesUploadSession() );
+	}
+
+
+	/** IMG_1696.jpeg, 3,117,056 bytes. Graph refused it through an upload session, then quarantined the request. */
+	#[Test]
+	public function aFileBetweenThreeMillionBytesAndThreeMebibytesIsPosted(): void {
+		$this->assertFalse( ( new attachment( '/x', 'IMG_1696.jpeg', 'image/jpeg', 3_117_056 ) )->usesUploadSession() );
+		$this->assertFalse( ( new attachment( '/x', 'x', 'image/jpeg', 3_000_001 ) )->usesUploadSession() );
 	}
 
 
 	#[Test]
 	public function anInlineFileStaysUnderTheGraphRequestLimitOnceEncoded(): void {
-		$this->assertLessThan( 4 * 1024 * 1024, (int)ceil( attachment::INLINE_MAX_BYTES / 3 ) * 4 );
+		$this->assertLessThan( 4 * 1024 * 1024, (int)ceil( ( attachment::UPLOAD_SESSION_MIN_BYTES - 1 ) / 3 ) * 4 );
 	}
 
 
