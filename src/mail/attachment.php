@@ -14,21 +14,34 @@ use Microsoft\Graph\Generated\Users\Item\Messages\Item\Attachments\CreateUploadS
  * One file that a message attaches. mail::addAttachment() creates it; mail::createDraft() and mail::send()
  * read it. The file content is read only when a request needs it, so a queued attachment costs no memory.
  *
- * Graph offers two ways to attach a file to a draft message:
- * - a single POST of the base64 content, for a file under 3 MB
- * - an upload session, for a file from 3 MB to 150 MB, which takes the raw bytes in ranges of at most 4 MB
+ * Graph offers two ways to attach a file to a draft message, and the size of the file picks the way:
+ * - a single POST of the base64 content, for a file under 3 MiB (3,145,728 bytes)
+ * - an upload session, for a file from 3 MiB to 150 MiB, which takes the raw bytes in ranges of at most 4 MiB
  *
- * Every Graph request must stay under 4 MB, so neither route puts more than about 4 MB in one request.
+ * Graph refuses an upload session for a file under its minimum with ErrorAttachmentSizeShouldNotBeLessThanMinimumSize.
+ * Repeated refusals of the same request can make Exchange quarantine it (ErrorApiQuarantined). So the line
+ * between the two ways is the Graph minimum for an upload session, not a guess about the request size limit.
  *
  * @see https://learn.microsoft.com/graph/outlook-large-attachments
  */
 final class attachment {
 
 	/**
-	 * The largest file this library POSTs in one request. Base64 makes the content about 4/3 larger,
-	 * so a 3,000,000 byte file is 4,000,000 bytes once encoded - under the Graph 4 MB request limit.
+	 * The smallest file Graph accepts through an upload session: 3 MiB. A smaller file goes in one POST.
+	 *
+	 * Graph documents the minimum as "3 MB", and Microsoft's own samples use 3 x 1024 x 1024 bytes as the line.
+	 * An upload session for a 3,117,056 byte file failed in production, so 3,000,000 bytes is too low.
 	 */
-	public const INLINE_MAX_BYTES = 3_000_000;
+	public const UPLOAD_SESSION_MIN_BYTES = 3 * 1024 * 1024;
+
+	/**
+	 * The largest file this library POSTs in one request: one byte under UPLOAD_SESSION_MIN_BYTES.
+	 *
+	 * @deprecated Use UPLOAD_SESSION_MIN_BYTES. A file goes through an upload session when its size is at least
+	 *             UPLOAD_SESSION_MIN_BYTES. Before v1.6.1 and v2.0.2 this constant was 3,000,000, which sent files
+	 *             that Graph refuses to an upload session.
+	 */
+	public const INLINE_MAX_BYTES = self::UPLOAD_SESSION_MIN_BYTES - 1;
 
 	/** The largest file Graph accepts through an upload session */
 	public const UPLOAD_SESSION_MAX_BYTES = 150 * 1024 * 1024;
@@ -75,9 +88,9 @@ final class attachment {
 	}
 
 
-	/** True when the file is too large for one POST and goes through an upload session */
+	/** True when the file is large enough for an upload session. A smaller file goes in one POST. */
 	public function usesUploadSession(): bool {
-		return $this->size>self::INLINE_MAX_BYTES;
+		return $this->size>=self::UPLOAD_SESSION_MIN_BYTES;
 	}
 
 

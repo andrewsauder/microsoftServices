@@ -101,8 +101,8 @@ class mail extends \andrewsauder\microsoftServices\components\service {
 
 
 	/**
-	 * Create a draft message, then attach each queued file in its own request: a file up to 3 MB in one
-	 * POST, a larger file (up to 150 MB) through an upload session. Because no single request carries
+	 * Create a draft message, then attach each queued file in its own request: a file under 3 MiB in one
+	 * POST, a file from 3 MiB to 150 MiB through an upload session. Because no single request carries
 	 * every file, the total is limited only by the mailbox's message size limit, not by the Graph 4 MB
 	 * request limit. If an attachment fails, the draft is deleted and the exception is thrown.
 	 *

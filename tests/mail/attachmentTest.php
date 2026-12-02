@@ -70,16 +70,39 @@ final class attachmentTest extends TestCase {
 
 
 	#[Test]
-	public function aFileUpToTheInlineLimitIsPostedAndALargerOneUsesAnUploadSession(): void {
+	public function aFileUnderTheUploadSessionMinimumIsPostedAndALargerOneUsesAnUploadSession(): void {
+		$this->assertSame( 3_145_728, attachment::UPLOAD_SESSION_MIN_BYTES );
 		$this->assertFalse( ( new attachment( '/x', 'x', 'application/pdf', 1 ) )->usesUploadSession() );
+		$this->assertFalse( ( new attachment( '/x', 'x', 'application/pdf', attachment::UPLOAD_SESSION_MIN_BYTES - 1 ) )->usesUploadSession() );
+		$this->assertTrue( ( new attachment( '/x', 'x', 'application/pdf', attachment::UPLOAD_SESSION_MIN_BYTES ) )->usesUploadSession() );
+	}
+
+
+	/** INLINE_MAX_BYTES stays for callers that read it. It must agree with usesUploadSession(). */
+	#[Test]
+	public function theDeprecatedInlineLimitIsTheLargestFileThatIsPosted(): void {
+		$this->assertSame( attachment::UPLOAD_SESSION_MIN_BYTES - 1, attachment::INLINE_MAX_BYTES );
 		$this->assertFalse( ( new attachment( '/x', 'x', 'application/pdf', attachment::INLINE_MAX_BYTES ) )->usesUploadSession() );
 		$this->assertTrue( ( new attachment( '/x', 'x', 'application/pdf', attachment::INLINE_MAX_BYTES + 1 ) )->usesUploadSession() );
 	}
 
 
+	/** IMG_1696.jpeg, 3,117,056 bytes. Graph refused it through an upload session, then quarantined the request. */
 	#[Test]
-	public function anInlineFileStaysUnderTheGraphRequestLimitOnceEncoded(): void {
-		$this->assertLessThan( 4 * 1024 * 1024, (int)ceil( attachment::INLINE_MAX_BYTES / 3 ) * 4 );
+	public function aFileBetweenThreeMillionBytesAndThreeMebibytesIsPosted(): void {
+		$this->assertFalse( ( new attachment( '/x', 'IMG_1696.jpeg', 'image/jpeg', 3_117_056 ) )->usesUploadSession() );
+		$this->assertFalse( ( new attachment( '/x', 'x', 'image/jpeg', 3_000_001 ) )->usesUploadSession() );
+	}
+
+
+	/**
+	 * The largest POSTed file, 3,145,727 bytes, is exactly 4 MiB once base64 encoded, so no POST is larger than
+	 * that. Graph does not document its request limit to the byte. The live test
+	 * draftWithTheLargestFileThatIsPostedInOneRequest() proves that Graph accepts this POST.
+	 */
+	#[Test]
+	public function anInlineFileIsAtMostFourMebibytesOnceEncoded(): void {
+		$this->assertSame( 4 * 1024 * 1024, strlen( base64_encode( str_repeat( "\0", attachment::UPLOAD_SESSION_MIN_BYTES - 1 ) ) ) );
 	}
 
 
