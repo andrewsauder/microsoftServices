@@ -8,6 +8,7 @@ use andrewsauder\microsoftServices\calendar;
 use andrewsauder\microsoftServices\config;
 use andrewsauder\microsoftServices\files;
 use andrewsauder\microsoftServices\mail;
+use andrewsauder\microsoftServices\mail\attachment;
 use andrewsauder\microsoftServices\user;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Group;
@@ -21,7 +22,8 @@ use PHPUnit\Framework\TestCase;
  *   MS_TENANT=... MS_CLIENT_ID=... MS_CLIENT_SECRET=... MS_MAILBOX=... MS_DRIVE_ID=... vendor/bin/phpunit --group live
  *
  * The app needs the application permissions User.Read.All, Calendars.Read, Mail.ReadWrite, Mail.Send, and
- * Files.ReadWrite.All. A test whose environment variables are missing is skipped.
+ * Files.ReadWrite.All. A test whose environment variables are missing is skipped. Run each test once per change:
+ * Exchange can quarantine a request that Graph refuses again and again.
  */
 #[Group( 'live' )]
 #[CoversNothing]
@@ -105,6 +107,50 @@ final class liveSmokeTest extends TestCase {
 
 		$reply = ( new mail( $config ) )->replyIntoThread( $config->fromAddress, (string)$draft->getId(), $config->fromAddress, [], '<p>Reply</p>' );
 		$this->assertNotNull( $reply->getConversationId() );
+	}
+
+
+	/**
+	 * The largest file that goes in one POST: 3,145,727 bytes, which is 4,194,304 bytes (4 MiB) once base64
+	 * encoded. Graph does not document its request size limit to the byte, so this test proves that a POST of
+	 * that size works. The draft is never sent.
+	 */
+	#[Test]
+	public function draftWithTheLargestFileThatIsPostedInOneRequest(): void {
+		$this->draftWithOneAttachmentOf( attachment::UPLOAD_SESSION_MIN_BYTES - 1, false );
+	}
+
+
+	/** The smallest file that goes through an upload session: 3,145,728 bytes. The draft is never sent. */
+	#[Test]
+	public function draftWithTheSmallestFileThatUsesAnUploadSession(): void {
+		$this->draftWithOneAttachmentOf( attachment::UPLOAD_SESSION_MIN_BYTES, true );
+	}
+
+
+	/**
+	 * Create a draft with one attachment of $size bytes, check that Graph stored it, and delete the draft.
+	 * createDraft() deletes the draft itself and throws when Graph refuses the attachment; the exception
+	 * message carries the Graph error.
+	 */
+	private function draftWithOneAttachmentOf( int $size, bool $usesUploadSession ): void {
+		$config = self::config();
+		$path   = $this->file( 'boundary-' . $size . '.bin', $size );
+		$this->assertSame( $usesUploadSession, attachment::fromFile( $path )->usesUploadSession() );
+
+		$mail = new mail( $config );
+		$mail->addAttachment( $path );
+		$draft = $mail->createDraft( $config->fromAddress, 'microsoftServices live attachment boundary test', '<p>Draft with a ' . $size . ' byte attachment</p>', $config->fromAddress );
+
+		$service = new mail( $config );
+		try {
+			$attachments = $service->getAttachments( $config->fromAddress, (string)$draft->getId() );
+			$this->assertCount( 1, $attachments );
+			$this->assertSame( 'boundary-' . $size . '.bin', $attachments[ 0 ]->getName() );
+		}
+		finally {
+			$service->deleteMessage( $config->fromAddress, (string)$draft->getId() );
+		}
 	}
 
 

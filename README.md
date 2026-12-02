@@ -122,8 +122,8 @@ For larger attachments, use a draft.
 
 ### Send Email With Large Attachments
 
-`createDraft()` creates the draft, then attaches each file in its own request. A file up to 3 MB goes in
-one `POST`. A larger file, up to 150 MB, goes through an upload session in ranges of about 3 MB. The
+`createDraft()` creates the draft, then attaches each file in its own request. A file under 3 MiB (3,145,728 bytes)
+goes in one `POST`. A file from 3 MiB to 150 MiB goes through an upload session in ranges of about 3 MB. The
 total is limited only by the mailbox's message size limit: 35 MB by default in Exchange Online.
 
 If an attachment fails, `createDraft()` deletes the draft and throws a `serviceException`.
