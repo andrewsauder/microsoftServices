@@ -18,9 +18,17 @@ use Microsoft\Graph\Generated\Users\Item\Messages\Item\Attachments\CreateUploadS
  * - a single POST of the base64 content, for a file under 3 MiB (3,145,728 bytes)
  * - an upload session, for a file from 3 MiB to 150 MiB, which takes the raw bytes in ranges of at most 4 MiB
  *
- * Graph refuses an upload session for a file under its minimum with ErrorAttachmentSizeShouldNotBeLessThanMinimumSize.
- * Repeated refusals of the same request can make Exchange quarantine it (ErrorApiQuarantined). So the line
- * between the two ways is the Graph minimum for an upload session, not a guess about the request size limit.
+ * The line between the two ways is the Graph minimum for an upload session, not a guess about the request size
+ * limit. Graph refuses an upload session for a smaller file with ErrorAttachmentSizeShouldNotBeLessThanMinimumSize.
+ *
+ * Exchange Online can block createUploadSession for a whole tenant with ErrorApiQuarantined (HTTP 500,
+ * ActionBlockedException). The block affects every app and every mailbox in the tenant. It does not depend on
+ * the request history of the app. It occurred in a GCC tenant from December 2026, and in education tenants in
+ * April 2025. The library then throws a serviceException, and mail::createDraft() deletes the draft.
+ *
+ * A caller that must deliver its attachments can keep each file under UPLOAD_SESSION_MIN_BYTES. Then the library
+ * sends no upload session. attachment::fromFile( $path )->usesUploadSession() tells the caller the route before
+ * the send.
  *
  * @see https://learn.microsoft.com/graph/outlook-large-attachments
  */
@@ -29,8 +37,9 @@ final class attachment {
 	/**
 	 * The smallest file Graph accepts through an upload session: 3 MiB. A smaller file goes in one POST.
 	 *
-	 * Graph documents the minimum as "3 MB", and Microsoft's own samples use 3 x 1024 x 1024 bytes as the line.
-	 * An upload session for a 3,117,056 byte file failed in production, so 3,000,000 bytes is too low.
+	 * Graph documents the minimum as "3 MB", and Microsoft's samples use 3 x 1024 x 1024 bytes as the line. The
+	 * library uses 3 MiB because it meets the documented minimum under either meaning of "MB". The live test
+	 * POSTed a 3,145,727 byte file with success.
 	 */
 	public const UPLOAD_SESSION_MIN_BYTES = 3 * 1024 * 1024;
 
@@ -38,8 +47,9 @@ final class attachment {
 	 * The largest file this library POSTs in one request: one byte under UPLOAD_SESSION_MIN_BYTES.
 	 *
 	 * @deprecated Use UPLOAD_SESSION_MIN_BYTES. A file goes through an upload session when its size is at least
-	 *             UPLOAD_SESSION_MIN_BYTES. Before v1.6.1 and v2.0.2 this constant was 3,000,000, which sent files
-	 *             that Graph refuses to an upload session.
+	 *             UPLOAD_SESSION_MIN_BYTES. Before v1.6.1 and v2.0.2 this constant was 3,000,000. A file from
+	 *             3,000,001 bytes to 3 MiB then went to an upload session, under the documented minimum when
+	 *             "MB" means MiB.
 	 */
 	public const INLINE_MAX_BYTES = self::UPLOAD_SESSION_MIN_BYTES - 1;
 

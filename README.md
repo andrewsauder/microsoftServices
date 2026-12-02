@@ -128,6 +128,17 @@ total is limited only by the mailbox's message size limit: 35 MB by default in E
 
 If an attachment fails, `createDraft()` deletes the draft and throws a `serviceException`.
 
+#### Large attachments and `ErrorApiQuarantined`
+
+Exchange Online can block `createUploadSession` for a whole tenant. Each upload session then fails with HTTP 500
+and the code `ErrorApiQuarantined` (`ActionBlockedException`). The block affects every app and every mailbox in
+the tenant. It does not depend on the request history of the app. It occurred in education tenants in April 2025,
+and in a GCC tenant from December 2026.
+
+To deliver attachments in such a tenant, keep each file under
+`\andrewsauder\microsoftServices\mail\attachment::UPLOAD_SESSION_MIN_BYTES`. Then the library sends no upload
+session. `attachment::fromFile( $path )->usesUploadSession()` tells you the route before the send.
+
 ```php
 $microsoftMail = new \andrewsauder\microsoftServices\mail( $config );
 $microsoftMail->addAttachment( '/tmp/report.pdf' );
