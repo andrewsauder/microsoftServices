@@ -85,7 +85,10 @@ final class attachmentTest extends TestCase {
 	}
 
 
-	/** IMG_1696.jpeg, 3,117,056 bytes. Graph refused it through an upload session, then quarantined the request. */
+	/**
+	 * IMG_1696.jpeg, 3,117,056 bytes. Under the old 3,000,000 byte line it went to an upload session, which failed
+	 * with ErrorApiQuarantined because of a block on the whole tenant. Under 3 MiB, it now goes in one POST.
+	 */
 	#[Test]
 	public function aFileBetweenThreeMillionBytesAndThreeMebibytesIsPosted(): void {
 		$this->assertFalse( ( new attachment( '/x', 'IMG_1696.jpeg', 'image/jpeg', 3_117_056 ) )->usesUploadSession() );

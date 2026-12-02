@@ -19,7 +19,9 @@ use PHPUnit\Framework\TestCase;
  *   MS_TENANT=... MS_CLIENT_ID=... MS_CLIENT_SECRET=... MS_MAILBOX=... vendor/bin/phpunit --group live
  *
  * The app needs the application permission Mail.ReadWrite. A test whose environment variables are missing is
- * skipped. Run each test once per change: Exchange can quarantine a request that Graph refuses again and again.
+ * skipped. Run each test once per change. In a tenant where Exchange Online blocks createUploadSession
+ * (ErrorApiQuarantined), the test that uses an upload session fails. The block covers the whole tenant, not this
+ * app alone. See the attachment class.
  */
 #[Group( 'live' )]
 #[CoversNothing]
