@@ -22,8 +22,9 @@ use PHPUnit\Framework\TestCase;
  *   MS_TENANT=... MS_CLIENT_ID=... MS_CLIENT_SECRET=... MS_MAILBOX=... MS_DRIVE_ID=... vendor/bin/phpunit --group live
  *
  * The app needs the application permissions User.Read.All, Calendars.Read, Mail.ReadWrite, Mail.Send, and
- * Files.ReadWrite.All. A test whose environment variables are missing is skipped. Run each test once per change:
- * Exchange can quarantine a request that Graph refuses again and again.
+ * Files.ReadWrite.All. A test whose environment variables are missing is skipped. Run each test once per change.
+ * In a tenant where Exchange Online blocks createUploadSession (ErrorApiQuarantined), the two tests that use an
+ * upload session fail. The block covers the whole tenant, not this app alone. See the attachment class.
  */
 #[Group( 'live' )]
 #[CoversNothing]
