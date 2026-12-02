@@ -34,6 +34,15 @@ final class attachment {
 	 */
 	public const UPLOAD_SESSION_MIN_BYTES = 3 * 1024 * 1024;
 
+	/**
+	 * The largest file this library POSTs in one request: one byte under UPLOAD_SESSION_MIN_BYTES.
+	 *
+	 * @deprecated Use UPLOAD_SESSION_MIN_BYTES. A file goes through an upload session when its size is at least
+	 *             UPLOAD_SESSION_MIN_BYTES. Before v1.6.1 and v2.0.2 this constant was 3,000,000, which sent files
+	 *             that Graph refuses to an upload session.
+	 */
+	public const INLINE_MAX_BYTES = self::UPLOAD_SESSION_MIN_BYTES - 1;
+
 	/** The largest file Graph accepts through an upload session */
 	public const UPLOAD_SESSION_MAX_BYTES = 150 * 1024 * 1024;
 
