@@ -76,6 +76,15 @@ final class attachmentTest extends TestCase {
 	}
 
 
+	/** INLINE_MAX_BYTES stays for callers that read it. It must agree with usesUploadSession(). */
+	#[Test]
+	public function theDeprecatedInlineLimitIsTheLargestFileThatIsPosted(): void {
+		$this->assertSame( attachment::UPLOAD_SESSION_MIN_BYTES - 1, attachment::INLINE_MAX_BYTES );
+		$this->assertFalse( ( new attachment( '/x', 'x', 'application/pdf', attachment::INLINE_MAX_BYTES ) )->usesUploadSession() );
+		$this->assertTrue( ( new attachment( '/x', 'x', 'application/pdf', attachment::INLINE_MAX_BYTES + 1 ) )->usesUploadSession() );
+	}
+
+
 	/** IMG_1696.jpeg, 3,117,056 bytes. Graph refused it through an upload session, then quarantined the request. */
 	#[Test]
 	public function aFileBetweenThreeMillionBytesAndThreeMebibytesIsPosted(): void {
