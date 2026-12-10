@@ -28,7 +28,7 @@
 		}
 	},
 	"require-dev": {
-		"phpstan/phpstan": "^2.3",
+		"phpstan/phpstan": "^2.4",
 		"phpunit/phpunit": "^12.5",
 		"jetbrains/phpstorm-attributes": "^1.3"
 	},
