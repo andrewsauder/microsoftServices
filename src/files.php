@@ -10,7 +10,6 @@ use Microsoft\Graph\Generated\Drives\Item\Items\Item\DriveItemItemRequestBuilder
 use Microsoft\Graph\Generated\Drives\Item\Items\Item\Preview\PreviewPostRequestBody;
 use Microsoft\Graph\Generated\Models\DriveItem;
 use Microsoft\Graph\Generated\Models\DriveItemUploadableProperties;
-use Microsoft\Graph\Generated\Models\FileSystemInfo;
 use Microsoft\Graph\Generated\Models\Folder;
 use Microsoft\Graph\Generated\Models\ItemPreviewInfo;
 use Microsoft\Graph\Generated\Models\ItemReference;
@@ -421,14 +420,15 @@ class files extends \andrewsauder\microsoftServices\components\service {
 
 
 	/**
+	 * The item holds the name and the conflict behavior only. SharePoint and OneDrive for Business answer
+	 * 400 invalidRequest when the item holds a description, because that property is for OneDrive Personal.
+	 *
 	 * @return string The upload URL of the new session
 	 * @throws \Exception
 	 */
 	private function createUploadSession( string $fileUrl, string $fileName, string $conflictBehavior ): string {
 		$item = new DriveItemUploadableProperties();
 		$item->setName( $fileName );
-		$item->setDescription( '' );
-		$item->setFileSystemInfo( new FileSystemInfo() );
 		$item->setAdditionalData( [ '@microsoft.graph.conflictBehavior' => $conflictBehavior ] );
 
 		$requestBody = new CreateUploadSessionPostRequestBody();

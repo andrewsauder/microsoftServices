@@ -139,7 +139,7 @@ final class filesTest extends graphTestCase {
 
 		$this->assertSame( self::DRIVE . '/root:/Projects/a/big.bin:/createUploadSession', $this->path( 0 ) );
 		$this->assertSame( 'replace', $this->jsonBody( 0 )[ 'item' ][ '@microsoft.graph.conflictBehavior' ] );
-		$this->assertSame( 'big.bin', $this->jsonBody( 0 )[ 'item' ][ 'name' ] );
+		$this->assertSame( [ 'name' => 'big.bin', '@microsoft.graph.conflictBehavior' => 'replace' ], $this->jsonBody( 0 )[ 'item' ], 'SharePoint refuses an item with a description' );
 
 		$this->assertSame( 'https://contoso.sharepoint.com/upload/1', (string)$this->request( 1 )->getUri() );
 		$this->assertFalse( $this->request( 1 )->hasHeader( 'Authorization' ), 'The upload URL carries its own token' );
