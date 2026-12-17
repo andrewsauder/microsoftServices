@@ -170,6 +170,11 @@ final class liveSmokeTest extends TestCase {
 
 			$this->assertSame( [ 'big file.bin' ], array_map( static fn( $driveItem ) => $driveItem->getName(), $files->list( [ $folder ] ) ) );
 
+			//an upload session into two folders that do not exist yet
+			$nested = $files->upload( $path, 'nested.bin', [ $folder, 'Mechanical Permit', 'Inspections' ] );
+			$this->assertSame( [], $nested->errors );
+			$this->assertSame( 'nested.bin', $nested->files[ 0 ]->getName() );
+
 			$download = $files->downloadDriveItemById( (string)$item->getId(), $this->directory . '/download' );
 			$this->assertSame( filesize( $path ), filesize( $download ) );
 

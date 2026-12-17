@@ -14,6 +14,7 @@ use Microsoft\Graph\Generated\Models\Folder;
 use Microsoft\Graph\Generated\Models\ItemPreviewInfo;
 use Microsoft\Graph\Generated\Models\ItemReference;
 use Microsoft\Graph\Generated\Models\Thumbnail;
+use Microsoft\Kiota\Abstractions\ApiException;
 
 class files extends \andrewsauder\microsoftServices\components\service {
 
@@ -398,7 +399,8 @@ class files extends \andrewsauder\microsoftServices\components\service {
 				                  ->wait();
 			}
 			else {
-				$uploadUrl = $this->createUploadSession( $fileUrl, $fileName, $conflictBehavior );
+				$parentFolder = $this->ensureFolder( $this->rootBasePath . implode( '/', $uploadPathParts ) );
+				$uploadUrl    = $this->createUploadSession( (string)$parentFolder->getId(), $fileName, $conflictBehavior );
 
 				$status = $this->uploadFileInRanges( $uploadUrl, $serverFullFilePath, $fileSize, $fileName );
 				if( $status!==200 && $status!==201 ) {
@@ -420,22 +422,27 @@ class files extends \andrewsauder\microsoftServices\components\service {
 
 
 	/**
-	 * The item holds the name and the conflict behavior only. SharePoint and OneDrive for Business answer
-	 * 400 invalidRequest when the item holds a description, because that property is for OneDrive Personal.
+	 * Create an upload session for a new file in an existing folder. The URL is the documented form for a new file,
+	 * /drives/{driveId}/items/{parentItemId}:/{fileName}:/createUploadSession, so the parent must exist first.
+	 *
+	 * The item holds the conflict behavior only, as in Microsoft's SDK samples. The name is already in the URL.
+	 * SharePoint answers 400 invalidRequest to an item with a description, which is for OneDrive Personal only.
 	 *
 	 * @return string The upload URL of the new session
 	 * @throws \Exception
 	 */
-	private function createUploadSession( string $fileUrl, string $fileName, string $conflictBehavior ): string {
+	private function createUploadSession( string $parentItemId, string $fileName, string $conflictBehavior ): string {
 		$item = new DriveItemUploadableProperties();
-		$item->setName( $fileName );
 		$item->setAdditionalData( [ '@microsoft.graph.conflictBehavior' => $conflictBehavior ] );
 
 		$requestBody = new CreateUploadSessionPostRequestBody();
 		$requestBody->setItem( $item );
 
-		$uploadSession = $this->driveItemById( 'root' )->createUploadSession()
-		                      ->withUrl( $fileUrl . '/createUploadSession' )
+		$sessionUrl = rtrim( $this->graph->getRequestAdapter()->getBaseUrl(), '/' ) . '/drives/' . rawurlencode( $this->config->driveId )
+		              . '/items/' . rawurlencode( $parentItemId ) . ':/' . rawurlencode( $fileName ) . ':/createUploadSession';
+
+		$uploadSession = $this->driveItemById( $parentItemId )->createUploadSession()
+		                      ->withUrl( $sessionUrl )
 		                      ->post( $requestBody )
 		                      ->wait();
 
@@ -445,6 +452,65 @@ class files extends \andrewsauder\microsoftServices\components\service {
 		}
 
 		return $uploadUrl;
+	}
+
+
+	/**
+	 * The folder at $path from the drive root. Each folder of the path that does not exist is created. A simple PUT
+	 * creates missing folders itself, but an upload session needs its parent folder to exist.
+	 *
+	 * @param string $path Ex: 'Projects/2021-0001/Building 1'. An empty path is the drive root.
+	 *
+	 * @throws \Exception when Graph refuses a request for any reason other than a missing folder
+	 */
+	private function ensureFolder( string $path ): DriveItem {
+		$segments = array_values( array_filter( explode( '/', $path ), static fn( string $segment ) => $segment!=='' ) );
+
+		$folder = $this->getFolderOrNull( $segments );
+		if( $folder!==null ) {
+			return $folder;
+		}
+
+		$parent = $this->ensureFolder( implode( '/', array_slice( $segments, 0, -1 ) ) );
+
+		$newFolder = new DriveItem();
+		$newFolder->setName( $segments[ count( $segments ) - 1 ] );
+		$newFolder->setFolder( new Folder() );
+		$newFolder->setAdditionalData( [ '@microsoft.graph.conflictBehavior' => 'fail' ] );
+
+		try {
+			$created = $this->driveItemById( (string)$parent->getId() )->children()->post( $newFolder )->wait();
+		}
+		catch( ApiException $e ) {
+			//another request created the folder after the lookup
+			if( $e->getResponseStatusCode()===409 ) {
+				return $this->getFolderOrNull( $segments ) ?? throw $e;
+			}
+			throw $e;
+		}
+
+		return $this->requireDriveItem( $created, 'Graph did not return the new folder' );
+	}
+
+
+	/**
+	 * @param string[] $segments The path from the drive root, one folder name each
+	 *
+	 * @return DriveItem|null null when the folder does not exist
+	 * @throws \Exception when Graph refuses the request for any reason other than a missing folder
+	 */
+	private function getFolderOrNull( array $segments ): ?DriveItem {
+		try {
+			$driveItem = $this->driveItemByPath( implode( '/', $segments ) )->get()->wait();
+		}
+		catch( ApiException $e ) {
+			if( $e->getResponseStatusCode()===404 && count( $segments )>0 ) {
+				return null;
+			}
+			throw $e;
+		}
+
+		return $this->requireDriveItem( $driveItem, 'Graph did not return the folder' );
 	}
 
 

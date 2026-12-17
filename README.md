@@ -82,6 +82,10 @@ $microsoftFiles = new \andrewsauder\microsoftServices\files( $config );
 $uploadFileResponse = $microsoftFiles->upload( 'C:\tmp\testFile.txt', 'testFile.txt', [ '2021-0001', 'Building 1', 'Inspections' ] );
 ```
 
+`upload()` creates each folder of the path that does not exist yet. A file up to 4 MiB goes up in one `PUT`. A larger
+file goes through an upload session in ranges of 3,276,800 bytes. Before it opens the session, `upload()` finds or
+creates the parent folder, because an upload session needs a parent that exists.
+
 ### Delete File
 
 ```php
