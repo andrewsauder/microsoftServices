@@ -127,6 +127,7 @@ final class filesTest extends graphTestCase {
 	public function uploadSendsALargeFileThroughAnUploadSession(): void {
 		$size = files::SIMPLE_UPLOAD_MAX_BYTES + 1;
 
+		$this->queueJson( [ 'id' => 'folder-a', 'name' => 'a', 'folder' => [ 'childCount' => 0 ] ] );
 		$this->queueJson( [ 'uploadUrl' => 'https://contoso.sharepoint.com/upload/1', 'nextExpectedRanges' => [ '0-' ] ] );
 		$this->queueJson( [ 'nextExpectedRanges' => [ attachment::CHUNK_BYTES . '-' ] ], 202 );
 		$this->queueJson( [ 'id' => 'file-1', 'name' => 'big.bin' ], 201 );
@@ -135,19 +136,94 @@ final class filesTest extends graphTestCase {
 		$upload = $this->files()->upload( $this->file( 'big.bin', $size ), 'big.bin', [ 'a' ] );
 
 		$this->assertSame( [], $upload->errors );
-		$this->assertRequestCount( 4 );
+		$this->assertRequestCount( 5 );
 
-		$this->assertSame( self::DRIVE . '/root:/Projects/a/big.bin:/createUploadSession', $this->path( 0 ) );
-		$this->assertSame( 'replace', $this->jsonBody( 0 )[ 'item' ][ '@microsoft.graph.conflictBehavior' ] );
-		$this->assertSame( [ 'name' => 'big.bin', '@microsoft.graph.conflictBehavior' => 'replace' ], $this->jsonBody( 0 )[ 'item' ], 'SharePoint refuses an item with a description' );
+		$this->assertSame( 'GET', $this->request( 0 )->getMethod() );
+		$this->assertSame( self::DRIVE . '/root:/Projects/a:', $this->path( 0 ) );
 
-		$this->assertSame( 'https://contoso.sharepoint.com/upload/1', (string)$this->request( 1 )->getUri() );
-		$this->assertFalse( $this->request( 1 )->hasHeader( 'Authorization' ), 'The upload URL carries its own token' );
-		$this->assertSame( 'bytes ' . attachment::CHUNK_BYTES . '-' . ( $size - 1 ) . '/' . $size, $this->request( 2 )->getHeaderLine( 'Content-Range' ) );
+		$this->assertSame( 'POST', $this->request( 1 )->getMethod() );
+		$this->assertSame( self::DRIVE . '/items/folder-a:/big.bin:/createUploadSession', $this->path( 1 ), 'The documented form for a new file' );
+		$this->assertSame( [ 'item' => [ '@microsoft.graph.conflictBehavior' => 'replace' ] ], $this->jsonBody( 1 ), 'The item holds the conflict behavior only, as in the Graph SDK samples' );
 
-		$this->assertSame( 'GET', $this->request( 3 )->getMethod() );
-		$this->assertSame( self::DRIVE . '/root:/Projects/a/big.bin:', $this->path( 3 ) );
+		$this->assertSame( 'https://contoso.sharepoint.com/upload/1', (string)$this->request( 2 )->getUri() );
+		$this->assertFalse( $this->request( 2 )->hasHeader( 'Authorization' ), 'The upload URL carries its own token' );
+		$this->assertSame( 'bytes ' . attachment::CHUNK_BYTES . '-' . ( $size - 1 ) . '/' . $size, $this->request( 3 )->getHeaderLine( 'Content-Range' ) );
+
+		$this->assertSame( 'GET', $this->request( 4 )->getMethod() );
+		$this->assertSame( self::DRIVE . '/root:/Projects/a/big.bin:', $this->path( 4 ) );
 		$this->assertSame( 'file-1', $upload->files[ 0 ]->getId() );
+	}
+
+
+	#[Test]
+	public function aLargeUploadCreatesEachMissingFolderFirst(): void {
+		$size = files::SIMPLE_UPLOAD_MAX_BYTES + 1;
+
+		$this->queueError( 404, 'itemNotFound', 'The resource could not be found.' );
+		$this->queueError( 404, 'itemNotFound', 'The resource could not be found.' );
+		$this->queueJson( [ 'id' => 'folder-projects', 'name' => 'Projects', 'folder' => [ 'childCount' => 3 ] ] );
+		$this->queueJson( [ 'id' => 'folder-2021', 'name' => '2021-0001', 'folder' => [ 'childCount' => 0 ] ], 201 );
+		$this->queueJson( [ 'id' => 'folder-building', 'name' => 'Building 1', 'folder' => [ 'childCount' => 0 ] ], 201 );
+		$this->queueJson( [ 'uploadUrl' => 'https://contoso.sharepoint.com/upload/1' ] );
+		$this->queueJson( [ 'nextExpectedRanges' => [ attachment::CHUNK_BYTES . '-' ] ], 202 );
+		$this->queueJson( [ 'id' => 'file-1', 'name' => 'big.bin' ], 201 );
+		$this->queueJson( [ 'id' => 'file-1', 'name' => 'big.bin' ] );
+
+		$upload = $this->files()->upload( $this->file( 'big.bin', $size ), 'big.bin', [ '2021-0001', 'Building 1' ] );
+
+		$this->assertSame( [], $upload->errors );
+		$this->assertRequestCount( 9 );
+
+		$this->assertSame( self::DRIVE . '/root:/Projects/2021-0001/Building%201:', $this->path( 0 ) );
+		$this->assertSame( self::DRIVE . '/root:/Projects/2021-0001:', $this->path( 1 ) );
+		$this->assertSame( self::DRIVE . '/root:/Projects:', $this->path( 2 ) );
+
+		$this->assertSame( 'POST', $this->request( 3 )->getMethod() );
+		$this->assertSame( self::DRIVE . '/items/folder-projects/children', $this->path( 3 ) );
+		$this->assertSame( '2021-0001', $this->jsonBody( 3 )[ 'name' ] );
+		$this->assertSame( 'fail', $this->jsonBody( 3 )[ '@microsoft.graph.conflictBehavior' ] );
+		$this->assertArrayHasKey( 'folder', $this->jsonBody( 3 ) );
+
+		$this->assertSame( self::DRIVE . '/items/folder-2021/children', $this->path( 4 ) );
+		$this->assertSame( 'Building 1', $this->jsonBody( 4 )[ 'name' ] );
+
+		$this->assertSame( self::DRIVE . '/items/folder-building:/big.bin:/createUploadSession', $this->path( 5 ) );
+	}
+
+
+	#[Test]
+	public function aFolderThatAnotherRequestCreatedFirstIsUsed(): void {
+		$size = files::SIMPLE_UPLOAD_MAX_BYTES + 1;
+
+		$this->queueError( 404, 'itemNotFound', 'The resource could not be found.' );
+		$this->queueJson( [ 'id' => 'folder-projects', 'name' => 'Projects', 'folder' => [ 'childCount' => 3 ] ] );
+		$this->queueError( 409, 'nameAlreadyExists', 'The specified item name already exists.' );
+		$this->queueJson( [ 'id' => 'folder-a', 'name' => 'a', 'folder' => [ 'childCount' => 0 ] ] );
+		$this->queueJson( [ 'uploadUrl' => 'https://contoso.sharepoint.com/upload/1' ] );
+		$this->queueJson( [ 'nextExpectedRanges' => [ attachment::CHUNK_BYTES . '-' ] ], 202 );
+		$this->queueJson( [ 'id' => 'file-1', 'name' => 'big.bin' ], 201 );
+		$this->queueJson( [ 'id' => 'file-1', 'name' => 'big.bin' ] );
+
+		$upload = $this->files()->upload( $this->file( 'big.bin', $size ), 'big.bin', [ 'a' ] );
+
+		$this->assertSame( [], $upload->errors );
+		$this->assertRequestCount( 8 );
+		$this->assertSame( self::DRIVE . '/root:/Projects/a:', $this->path( 3 ) );
+		$this->assertSame( self::DRIVE . '/items/folder-a:/big.bin:/createUploadSession', $this->path( 4 ) );
+	}
+
+
+	#[Test]
+	public function aRefusedFolderLookupIsAnErrorAndCreatesNothing(): void {
+		$this->queueError( 403, 'accessDenied', 'Access denied.' );
+		$this->expectErrorLog();
+
+		$upload = $this->files()->upload( $this->file( 'big.bin', files::SIMPLE_UPLOAD_MAX_BYTES + 1 ), 'big.bin', [ 'a' ] );
+
+		$this->assertRequestCount( 1 );
+		$this->assertSame( [], $upload->files );
+		$this->assertSame( 403, $upload->errors[ 0 ]->status );
+		$this->assertSame( 'big.bin did not upload: Access denied.', $upload->errors[ 0 ]->message );
 	}
 
 
